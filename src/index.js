@@ -15,6 +15,119 @@ const PM_COMMANDS = {
 const STARTING_POINTS = ["blank", "full"];
 
 /**
+ * Template files that spell out `npm run <script>` or `npm install`. Rewritten
+ * to the chosen package manager so the scaffold does not depend on npm being
+ * installed or on npm-shaped state. The Playwright and Lighthouse configs start
+ * the production server with `npm run start`, which is what the test suite
+ * and `lighthouse` scripts run through.
+ */
+const PM_COMMAND_FILES = [
+  "playwright.config.ts",
+  "lighthouserc.js",
+  "lighthouserc.desktop.js",
+  "README.md",
+  path.join("src", "components", "landing-page", "getting-started.tsx"),
+];
+
+/**
+ * Rewrites `npm run x` and `npm install` in the template's config and docs to
+ * the package manager the user picked. A no-op for npm and for unknown values.
+ * @param {string} targetDir - Absolute path to the new project.
+ * @param {string} pm - The chosen package manager.
+ */
+function applyPackageManager(targetDir, pm) {
+  if (pm === "npm" || !(pm in PM_COMMANDS)) return;
+  for (const relPath of PM_COMMAND_FILES) {
+    const filePath = path.join(targetDir, relPath);
+    if (!fs.existsSync(filePath)) continue;
+    const before = fs.readFileSync(filePath, "utf8");
+    const after = before
+      .replace(/\bnpm run (?=[\w:-])/g, `${pm} run `)
+      .replace(/\bnpm install\b(?! --)/g, PM_COMMANDS[pm]);
+    if (after !== before) fs.writeFileSync(filePath, after);
+  }
+  applyPackageManagerToCi(targetDir, pm);
+}
+
+/** Steps that install the package manager itself; npm and yarn 1 ship on the runners. */
+const CI_PM_SETUP = {
+  bun: "      - &setup-pm\n        name: Setup Bun\n        uses: oven-sh/setup-bun@v2\n",
+  pnpm: "      - &setup-pm\n        name: Setup pnpm\n        uses: pnpm/action-setup@v4\n        with:\n          version: 10\n",
+};
+
+/**
+ * Rewrites .github/workflows/ci.yml, which installs with `npm ci` against
+ * package-lock.json (deleted from every scaffold), to the chosen manager.
+ * Swaps setup, cached install and `npm run`, installs the SARIF formatter into
+ * a temp dir (pnpm has no `npm install --no-save`), and drops the
+ * supply-chain job, whose `npm audit` has no equivalent output elsewhere.
+ * Warns instead of failing when the template's workflow has changed shape.
+ * @param {string} targetDir - Absolute path to the new project.
+ * @param {string} pm - pnpm, bun, or yarn.
+ */
+function applyPackageManagerToCi(targetDir, pm) {
+  const ciPath = path.join(targetDir, ".github", "workflows", "ci.yml");
+  if (!fs.existsSync(ciPath)) return;
+  let ci = fs.readFileSync(ciPath, "utf8");
+  const missed = [];
+  const swap = (label, from, to) => {
+    if (!ci.includes(from)) return missed.push(label);
+    ci = ci.replace(from, () => to);
+  };
+
+  // Cache only where setup-node supports it; bun has no setup-node cache.
+  swap("cache", "          cache: 'npm'\n", pm === "bun" ? "" : `          cache: '${pm}'\n`);
+  swap("install", "        run: npm ci\n", `        run: ${pm} install --frozen-lockfile\n`);
+
+  const setup = CI_PM_SETUP[pm];
+  if (setup) {
+    // The node step is an anchor aliased by every job, so the manager is set up
+    // the same way: one anchored step, referenced before each alias. pnpm must
+    // exist before setup-node for its cache to work.
+    swap("setup-node", "      - &setup-node\n", `${setup}\n      - &setup-node\n`.replace("\n\n", "\n"));
+    ci = ci.replace(/^( *)- \*setup-node$/gm, "$1- *setup-pm\n$1- *setup-node");
+  }
+
+  // SARIF formatter: npm is on every runner, so install it outside the project.
+  const sarifStart = ci.indexOf("      # `npm ci` above installs the ESLint version");
+  const sarifEnd = ci.indexOf("      # `--ext` is intentionally absent");
+  if (sarifStart < 0 || sarifEnd < sarifStart) {
+    missed.push("sarif");
+  } else {
+    ci =
+      ci.slice(0, sarifStart) +
+      "      # The SARIF formatter is only needed for this upload, so it goes in a\n" +
+      "      # temp directory instead of the project's dependencies.\n" +
+      "      - name: Install SARIF formatter\n" +
+      '        run: npm install --prefix "$RUNNER_TEMP/sarif" @microsoft/eslint-formatter-sarif@3.1.0\n\n' +
+      ci.slice(sarifEnd);
+    swap(
+      "sarif-format",
+      "--format @microsoft/eslint-formatter-sarif",
+      "--format $RUNNER_TEMP/sarif/node_modules/@microsoft/eslint-formatter-sarif",
+    );
+  }
+
+  // The audit job relies on npm-only commands and output.
+  const auditStart = ci.indexOf("  # npm has no install-time equivalent");
+  const auditEnd = ci.indexOf("\n  typecheck:");
+  if (auditStart < 0 || auditEnd < auditStart) {
+    missed.push("supply-chain");
+  } else {
+    ci = ci.slice(0, auditStart) + ci.slice(auditEnd + 1);
+  }
+
+  ci = ci.replace(/\bnpm run (?=[\w:-])/g, `${pm} run `);
+  fs.writeFileSync(ciPath, ci);
+  if (missed.length > 0) {
+    console.warn(
+      `  \u26a0 Could not fully update .github/workflows/ci.yml for ${pm} (${missed.join(", ")}). ` +
+        "Check it still installs with your package manager.",
+    );
+  }
+}
+
+/**
  * The template's own script for turning a clone into a starting point. It
  * knows which files are marketing content and what replaces them, so that
  * knowledge changes in the template repo, alongside the files themselves.
@@ -276,6 +389,8 @@ async function createNextStarter(projectName, options = {}) {
   if (pm === "npm" || pm === "bun" || pm === "yarn") {
     removePath(path.join(targetDir, "pnpm-workspace.yaml"));
   }
+
+  applyPackageManager(targetDir, pm);
 
   if (pm !== "n") {
     if (!(pm in PM_COMMANDS)) {
