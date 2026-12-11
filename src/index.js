@@ -85,6 +85,28 @@ function removeSupplyChainDocsEntry(targetDir) {
   fs.writeFileSync(pagePath, after);
 }
 
+/**
+ * The template's CI runs Playwright inside a container image pinned to one
+ * Playwright version, but package.json allows a range and the scaffold has no
+ * lockfile yet, so the install can resolve a newer Playwright than the image
+ * ships browsers for. Point the image at the version that was installed.
+ * A no-op when nothing was installed (install skipped) or the tag is absent.
+ * @param {string} targetDir - Absolute path to the new project.
+ */
+function syncPlaywrightImage(targetDir) {
+  const pkgPath = path.join(targetDir, "node_modules", "@playwright", "test", "package.json");
+  const ciPath = path.join(targetDir, ".github", "workflows", "ci.yml");
+  if (!fs.existsSync(pkgPath) || !fs.existsSync(ciPath)) return;
+  const { version } = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return;
+  const before = fs.readFileSync(ciPath, "utf8");
+  const after = before.replace(
+    /(mcr\.microsoft\.com\/playwright:v)\d+\.\d+\.\d+(?=-)/g,
+    `$1${version}`,
+  );
+  if (after !== before) fs.writeFileSync(ciPath, after);
+}
+
 /** Steps that install the package manager itself; npm and yarn 1 ship on the runners. */
 const CI_PM_SETUP = {
   bun: "      - &setup-pm\n        name: Setup Bun\n        uses: oven-sh/setup-bun@v2\n",
@@ -453,6 +475,8 @@ async function createNextStarter(projectName, options = {}) {
       }
     }
   }
+
+  syncPlaywrightImage(targetDir);
 
   // Step 8: Print next steps
   console.log("\nDone! Your project is ready.\n");
