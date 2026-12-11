@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.3](https://github.com/bill742/create-nextstarter/compare/create-nextstarter-v1.4.2...create-nextstarter-v1.4.3) (2026-12-11)
+
+
+### Fixed
+
+* keep the generated CI's Playwright image in step with the install ([ea5f23e](https://github.com/bill742/create-nextstarter/commit/ea5f23e7a4dc9c6f8e796cc4349f212f259e3fec))
+* keep the generated CI's Playwright image in step with the install ([fc6593f](https://github.com/bill742/create-nextstarter/commit/fc6593f61cb4b434ab7fee15d8a0a488d4c639db))
+
 ## [1.4.2](https://github.com/bill742/create-nextstarter/compare/create-nextstarter-v1.4.1...create-nextstarter-v1.4.2) (2026-12-11)
 
 
