@@ -27,7 +27,21 @@ const PM_COMMAND_FILES = [
   "lighthouserc.desktop.js",
   "README.md",
   path.join("src", "components", "landing-page", "getting-started.tsx"),
+  // Full-mode docs pages. Absent from blank scaffolds, which is skipped.
+  path.join("src", "app", "docs", "customization", "page.tsx"),
+  path.join("src", "app", "docs", "deployment", "page.tsx"),
+  path.join("src", "app", "docs", "getting-started", "page.tsx"),
+  path.join("src", "app", "docs", "testing", "page.tsx"),
 ];
+
+const TESTING_DOCS_PAGE = path.join("src", "app", "docs", "testing", "page.tsx");
+
+/**
+ * The testing page lists a `supply-chain` CI job. applyPackageManagerToCi
+ * removes that job for every manager but npm, so its entry has to go too.
+ */
+const SUPPLY_CHAIN_ENTRY =
+  /\n {10}\{\n {12}description: \(\n(?:(?! {10}\},\n)[^\n]*\n)*? {12}\),\n {12}name: "supply-chain",\n {10}\},/;
 
 /**
  * Rewrites `npm run x` and `npm install` in the template's config and docs to
@@ -43,10 +57,32 @@ function applyPackageManager(targetDir, pm) {
     const before = fs.readFileSync(filePath, "utf8");
     const after = before
       .replace(/\bnpm run (?=[\w:-])/g, `${pm} run `)
+      .replace(/\bnpm ci\b/g, `${pm} install --frozen-lockfile`)
       .replace(/\bnpm install\b(?! --)/g, PM_COMMANDS[pm]);
     if (after !== before) fs.writeFileSync(filePath, after);
   }
   applyPackageManagerToCi(targetDir, pm);
+  removeSupplyChainDocsEntry(targetDir);
+}
+
+/**
+ * Drops the supply-chain job from the docs Testing page, matching the CI job
+ * removed for non-npm managers. Warns if the page changed shape.
+ * @param {string} targetDir - Absolute path to the new project.
+ */
+function removeSupplyChainDocsEntry(targetDir) {
+  const pagePath = path.join(targetDir, TESTING_DOCS_PAGE);
+  if (!fs.existsSync(pagePath)) return;
+  const before = fs.readFileSync(pagePath, "utf8");
+  const after = before.replace(SUPPLY_CHAIN_ENTRY, "");
+  if (after === before) {
+    console.warn(
+      "  \u26a0 Could not remove the supply-chain job from the Testing docs page. " +
+        "Check that page's list of CI jobs.",
+    );
+    return;
+  }
+  fs.writeFileSync(pagePath, after);
 }
 
 /** Steps that install the package manager itself; npm and yarn 1 ship on the runners. */
