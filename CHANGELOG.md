@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1](https://github.com/bill742/create-nextstarter/compare/create-nextstarter-v1.4.0...create-nextstarter-v1.4.1) (2026-12-11)
+
+
+### Fixed
+
+* apply the chosen package manager to scaffolded configs and CI ([cd5b686](https://github.com/bill742/create-nextstarter/commit/cd5b6868e19c58296b773c3a1a0f0857a47d3844))
+* apply the chosen package manager to scaffolded configs and CI ([5471868](https://github.com/bill742/create-nextstarter/commit/5471868935845d7f24fdfe11ab2d0373ec8dfdde))
+
 ## [1.4.0](https://github.com/bill742/create-nextstarter/compare/create-nextstarter-v1.3.2...create-nextstarter-v1.4.0) (2026-10-02)
 
 
